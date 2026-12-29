@@ -28,7 +28,7 @@ A FastAPI + PostgreSQL backend service that turns raw graphic designs into print
 | --- | --- | --- | --- |
 | Halftoned Moth (`TONED`) | ![Halftoned moth output](docs/moth_mono_white.png) | `mono_white` | Dense halftone dots & katakana preserved cleanly (`782×960`) |
 | Praying Mantis (`mantih`) | ![Mantis cutout](docs/mantis_clean_knockout.png) | `clean_knockout` | Saturated red grain stripped while keeping dark maroon limbs & purple/gold wings |
--->
+
 
 ---
 
