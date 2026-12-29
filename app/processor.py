@@ -25,31 +25,38 @@ def process_print_asset(
     if has_transparency:
         fg_mask = a >= alpha_cutoff
     else:
-        rgb = arr[:, :, :3].astype(np.float32)
-        border_rgb = np.concatenate([rgb[0, :], rgb[-1, :], rgb[:, 0], rgb[:, -1]], axis=0)
+        rgb = arr[:, :, :3]
+        h, w = rgb.shape[:2]
+        border_rgb = np.concatenate(
+            [rgb[0, :], rgb[-1, :], rgb[:, 0], rgb[:, -1]], axis=0
+        ).astype(np.float32)
         bg_rgb = np.median(border_rgb, axis=0)
-        dist = np.linalg.norm(rgb - bg_rgb, axis=2)
-        border_dist = np.concatenate([dist[0, :], dist[-1, :], dist[:, 0], dist[:, -1]])
+        border_dist = np.linalg.norm(border_rgb - bg_rgb, axis=1)
         d_med = float(np.median(border_dist))
         d_sigma = 1.4826 * float(np.median(np.abs(border_dist - d_med)))
         cutoff = max(255 - lum_threshold, d_med + 6.0 * d_sigma)
-        fg_mask = dist > cutoff
-        pad = np.pad(fg_mask.astype(np.int32), 1)
-        h, w = fg_mask.shape
-        nbrs = sum(
-            pad[dy : dy + h, dx : dx + w] for dy in range(3) for dx in range(3)
-        )
-        fg_mask = fg_mask & (nbrs >= 2)
+        fg_mask = np.empty((h, w), dtype=bool)
+        for y0 in range(0, h, 256):
+            chunk = rgb[y0 : y0 + 256].astype(np.float32) - bg_rgb
+            fg_mask[y0 : y0 + 256] = np.linalg.norm(chunk, axis=2) > cutoff
+        pad = np.pad(fg_mask, 1)
+        nbrs = np.zeros((h, w), dtype=np.uint8)
+        for dy in range(3):
+            for dx in range(3):
+                nbrs += pad[dy : dy + h, dx : dx + w]
+        fg_mask &= nbrs >= 2
+        del pad, nbrs
         r = 7
-        p = np.pad(fg_mask.astype(np.int32), ((r + 1, r), (r + 1, r)))
-        cs = p.cumsum(axis=0).cumsum(axis=1)
-        win = (
-            cs[2 * r + 1 :, 2 * r + 1 :]
-            - cs[: -2 * r - 1, 2 * r + 1 :]
-            - cs[2 * r + 1 :, : -2 * r - 1]
-            + cs[: -2 * r - 1, : -2 * r - 1]
-        )
-        fg_mask = fg_mask & (win >= 15)
+        p = np.pad(fg_mask, r).astype(np.uint8)
+        v = np.zeros((h, w + 2 * r), dtype=np.uint8)
+        for dy in range(2 * r + 1):
+            v += p[dy : dy + h]
+        del p
+        win = np.zeros((h, w), dtype=np.uint8)
+        for dx in range(2 * r + 1):
+            win += v[:, dx : dx + w]
+        del v
+        fg_mask &= win >= 15
 
     out = np.zeros_like(arr)
     if mode == "mono_black":
